@@ -1,0 +1,25 @@
+{
+  "lockfileVersion": 1,
+  "configVersion": 1,
+  "workspaces": {
+    "": {
+      "name": "better-custom-provider",
+      "dependencies": {
+        "model-probe": "^0.8.2",
+      },
+      "peerDependencies": {
+        "@oh-my-pi/pi-coding-agent": "*",
+        "@oh-my-pi/pi-tui": "*",
+      },
+      "optionalPeers": [
+        "@oh-my-pi/pi-coding-agent",
+        "@oh-my-pi/pi-tui",
+      ],
+    },
+  },
+  "packages": {
+    "@opencode-ai/models": ["@opencode-ai/models@0.0.132", "https://registry.npmmirror.com/@opencode-ai/models/-/models-0.0.132.tgz", { "peerDependencies": { "effect": "4.0.0-beta.83" }, "optionalPeers": ["effect"] }, "sha512-g0Yvh+9kvZ7Nj+HlePkRPiyIQ2rZIYxDxYyIyFYEZPdTGrS/PQnM5fr1idrkt+P1loa5nmw7FN68bzS7RImbZg=="],
+
+    "model-probe": ["model-probe@0.8.2", "https://registry.npmmirror.com/model-probe/-/model-probe-0.8.2.tgz", { "dependencies": { "@opencode-ai/models": "^0.0.132" }, "bin": { "model-probe": "dist/cli.js" } }, "sha512-JOTvQsY4UcQMCSz4SRjBDfaMAG2Mgah5bAqzwBUNAY4Caz8SWvy+Ho1uuO2Fx4WI8PRpMXYXqTfsd636CCx2sQ=="],
+  }
+}

@@ -1,4 +1,4 @@
-import { loadModelsConfig, MODELS_JSON_PATH, removeProviderApiKey, saveModelsConfig } from "../config.ts";
+import { loadModelsConfig, MODELS_JSON_PATH, saveModelsConfig } from "../config.ts";
 import type { CommandContext, ModelsConfig } from "../types.ts";
 import { selectOne } from "../ui/select.ts";
 import { describeProvider, describeProviderInline, refreshModelRegistry } from "./shared.ts";
@@ -58,13 +58,6 @@ export async function deleteProviderFlow(ctx: CommandContext) {
 			return;
 		}
 		await refreshModelRegistry(ctx);
-
-		// Drop the auth.json entry along with the provider (best-effort).
-		try {
-			removeProviderApiKey(choice);
-		} catch (error) {
-			ctx.ui.notify(`Provider deleted, but its auth.json entry could not be removed: ${error instanceof Error ? error.message : String(error)}`, "warning");
-		}
 
 		deletedAny = true;
 		ctx.ui.notify(`Deleted provider "${choice}" from ${MODELS_JSON_PATH}`, "info");

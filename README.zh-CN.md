@@ -2,7 +2,12 @@
 
 [English](README.md)
 
-为 Pi 和 Oh My Pi (OMP) 管理自定义 provider 的更好方式。
+为 Oh My Pi (OMP) 管理自定义 provider 的更好方式。
+
+> 这是 OMP 分支:适配 omp 当前的扩展 API(`@oh-my-pi/pi-coding-agent` +
+> rows 对象式 UI),并按 omp 的方式存储——`~/.omp/agent/` 下的
+> `models.yml`,key 内联。上游 `better-custom-provider` 仍用已废弃的
+> `@mariozechner/pi-tui`,在 omp 19.x 里加载不了。
 
 一个交互式向导(`/custom-provider`),用于添加、编辑、删除自定义 LLM
 provider——无需手工编辑配置文件。
@@ -34,9 +39,9 @@ provider——无需手工编辑配置文件。
 - **developer role 探测** —— 拒绝 OpenAI `developer` 角色的端点(比如
   Kimi 订阅端点)会自动写入 `compat.supportsDeveloperRole: false`,pi 就会
   继续发 `system` 而不是报 400。
-- **官方风格的存储** —— API key 写入 `~/.pi/agent/auth.json`(就是
-  `/login` 写的那个文件),模型声明写入 `models.json`。旧版内联的
-  `apiKey` 自动迁移。见[存储](#存储)。
+- **沿用 omp 原生存储** —— provider 及其 key 都在
+  `~/.omp/agent/models.yml`(已有 `models.yaml` / `models.json` 时沿用
+  那个文件),`apiKey` 内联在 provider 上。见[存储](#存储)。
 - **正确处理 reasoning 档位** —— 探测到 provider 的 effort 选项时,向导
   会写入完全匹配的 `thinkingLevelMap`;新模型默认开启 reasoning,上限
   `xhigh`。
@@ -47,15 +52,13 @@ provider——无需手工编辑配置文件。
 ## 安装
 
 ```bash
-pi install npm:better-custom-provider        # 从 npm
-pi install https://github.com/real-wudaoshi/better-custom   # 从 GitHub
-pi install /path/to/better-custom            # 从本地检出
+omp plugin link /path/to/better-custom-provider   # 本地检出(开发)
+omp plugin install better-custom-provider         # 发布后的包
 ```
 
-建议用 `pi install`,而不是手动把文件夹复制到 `~/.pi/agent/extensions/`:
-`pi install` 会执行 `npm install`,运行时依赖(`model-probe`、`yaml`)
-才会装好。手动复制也能启动,但 YAML 配置会退化为 JSON(JSON 是合法的
-YAML 子集)。
+`omp plugin link` 会用检出目录自己的 `node_modules`,所以先在目录里跑
+`bun install`(运行时依赖:`model-probe`)。YAML 由 omp 内置的
+`Bun.YAML` 处理,不需要 npm 的 `yaml` 包。
 
 ## 使用方法
 
@@ -119,35 +122,30 @@ cacheWrite)写进模型条目——和内置 provider 自带的字段一致—�
 
 ## 存储
 
-Pi(官方拆分方式,和 `/login` 一致):
+omp 把自定义 provider 和它的凭证放在同一个文件里:
 
-- `~/.pi/agent/auth.json` —— 凭证,以 provider id 为键
-  (`{"type": "api_key", "key": ...}`);`$ENV` / `!command` 引用有效。
-  pi 对任意 provider id 都会自动解析。选择 none 会写入 `"dummy"` /
-  `"ollama"` 占位符,provider 仍可正常加载。
-- `~/.pi/agent/models.json` —— provider 声明(baseUrl、api、compat、
-  models)。pi 只从 `models.json` 加载自定义 provider;`models-store.json`
-  是 pi 内部给内置 provider 用的目录缓存,不适合存放自定义模型。
-- 旧版内联的 `apiKey` 会在下次保存时自动迁移到 `auth.json`;删除
-  provider 会一并删除其 `auth.json` 条目,重命名会同步迁移。
+- `~/.omp/agent/models.yml` —— provider 声明(baseUrl、api、apiKey、
+  compat、models)。已存在 `models.yaml` / `models.json` 时沿用,新建配置
+  写 `models.yml`。
+- `apiKey` 内联写在 provider 上。`$ENV` / `!command` 引用有效;选择
+  none 会写入 `"dummy"` / `"ollama"` 占位符,provider 仍可正常加载。
+- 保存时用 `Bun.YAML` 重新序列化整个文件(块风格、两空格缩进),注释会
+  丢失。
 
 ### 内置 id 撞车
 
-把自定义 provider 命名为 pi 的内置 provider id(比如 `deepseek`、
-`openai`)**不会**覆盖内置 provider——pi 会把两者合并:内置模型目录
-始终可见,即便你在这里删掉那些模型;而 `auth.json` 以 id 为键,对内置
-provider 执行 `/login`、`/logout` 会同时读取/清掉你的 key。添加或重命名为
+把自定义 provider 命名为 omp 的内置 provider id(比如 `deepseek`、
+`openai`)**不会**覆盖内置 provider——omp 会把两者合并:内置模型目录
+始终可见,即便你在这里删掉那些模型;而内置 provider 的凭证以 id 为键,
+对它执行 `/login`、`/logout` 会同时读取/清掉你的 key。添加或重命名为
 撞车 id 时,扩展会提供一键改成 `<id>-custom` 的选项(故意扩展内置
 provider 时仍可保留撞车),删除模型的确认框也会标明合并行为;provider
 列表里撞车的 id 带 `⚠ built-in id` 后缀。如果故意保持撞车,可以用
 pi-hide-providers 的 `/hide-models` 隐藏不想看到的内置目录模型。
 
-OMP:provider 和密钥保持内联在 `models.yml` / `models.yaml`(已有文件
-保持原格式,新建配置为 `models.yml`)。保存 YAML 会重写格式、丢弃注释。
-
 ## 开发
 
-纯 TypeScript,由 pi 直接加载,无需构建步骤。探测逻辑在独立的
+纯 TypeScript,由 omp 直接加载,无需构建步骤。探测逻辑在独立的
 [model-probe](https://github.com/real-wudaoshi/model-probe) 包里。
 
 ```bash
@@ -155,9 +153,9 @@ npm run check   # 用 node --check 对每个源文件做语法检查
 ```
 
 结构:`index.ts`(命令入口)· `src/flows/`(add / edit / delete /
-shared)· `src/ui/`(选择器、提示)· `src/config.ts`(models.json +
-auth.json 读写、迁移)· `src/model-entry.ts`(模型/provider 配置构建)·
-`src/api-key.ts`、`src/url.ts`、`src/presets.ts`(辅助)。
+shared)· `src/ui/`(选择器、提示;`keys.ts` 为 rows 对象视图解码原始按键
+字节)· `src/config.ts`(models.yml 读写)· `src/model-entry.ts`(模型/
+provider 配置构建)· `src/api-key.ts`、`src/url.ts`、`src/presets.ts`(辅助)。
 
 ## 许可证
 

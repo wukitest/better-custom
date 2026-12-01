@@ -2,7 +2,12 @@
 
 [中文文档](README.zh-CN.md)
 
-A better way to manage custom providers for Pi and Oh My Pi (OMP).
+A better way to manage custom providers for Oh My Pi (OMP).
+
+> This is the OMP fork. It targets omp's current extension API (`@oh-my-pi/pi-coding-agent`
+> plus rows-object UI views) and stores everything where omp does: `models.yml` under
+> `~/.omp/agent/`, with keys inline. Upstream `better-custom-provider` still targets the
+> retired `@mariozechner/pi-tui` API and does not load in omp 19.x.
 
 An interactive wizard (`/custom-provider`) that adds, edits, and deletes custom
 LLM providers — no hand-editing of config files required.
@@ -36,9 +41,9 @@ LLM providers — no hand-editing of config files required.
 - **Developer-role probe** — endpoints that reject the OpenAI `developer` role
   (e.g. Kimi's subscription endpoint) get `compat.supportsDeveloperRole: false`
   automatically, so pi keeps sending `system` instead of failing with a 400.
-- **Official-style storage** — API keys go to `~/.pi/agent/auth.json` (the same
-  file `/login` writes), model declarations to `models.json`. Legacy inline
-  `apiKey` entries migrate automatically. See [Storage](#storage).
+- **Native omp storage** — providers and their keys live in
+  `~/.omp/agent/models.yml` (or `models.yaml` / `models.json` when one of those
+  already exists), with `apiKey` inline on the provider. See [Storage](#storage).
 - **Reasoning levels done right** — when the probe learns the provider's exact
   effort options, the wizard writes a matching `thinkingLevelMap`; new models
   default to reasoning on at the `xhigh` ceiling.
@@ -49,15 +54,13 @@ LLM providers — no hand-editing of config files required.
 ## Install
 
 ```bash
-pi install npm:better-custom-provider        # from npm
-pi install https://github.com/real-wudaoshi/better-custom   # from GitHub
-pi install /path/to/better-custom            # from a local checkout
+omp plugin link /path/to/better-custom-provider   # local checkout (dev)
+omp plugin install better-custom-provider         # published tarball
 ```
 
-Prefer `pi install` over copying the folder into `~/.pi/agent/extensions/`
-manually: `pi install` runs `npm install`, so the runtime dependencies
-(`model-probe`, `yaml`) are present. A manual copy still starts, but YAML
-configs degrade to JSON (a valid YAML subset).
+`omp plugin link` resolves the checkout's own `node_modules`, so run
+`bun install` in it first (runtime dependency: `model-probe`). YAML is handled by
+omp's built-in `Bun.YAML`; the npm `yaml` package is not needed.
 
 ## Usage
 
@@ -123,25 +126,23 @@ relay actually bills.
 
 ## Storage
 
-Pi (official split, same as `/login`):
+OMP keeps custom providers and their credentials in one file:
 
-- `~/.pi/agent/auth.json` — credentials, keyed by provider id
-  (`{"type": "api_key", "key": ...}`); `$ENV` / `!command` references work.
-  pi resolves them for any provider id automatically. Selecting "none" writes
-  a `"dummy"` / `"ollama"` placeholder so the provider still loads.
-- `~/.pi/agent/models.json` — provider declarations (baseUrl, api, compat,
-  models). pi only loads custom providers from `models.json`;
-  `models-store.json` is pi's internal catalog cache for built-in providers
-  and is not a place for custom models.
-- Legacy inline `apiKey` entries migrate to `auth.json` on the next save;
-  deleting a provider removes its `auth.json` entry, renaming moves it.
+- `~/.omp/agent/models.yml` — provider declarations (baseUrl, api, apiKey,
+  compat, models). `models.yaml` and `models.json` are honored when one of them
+  already exists; a fresh config is written as `models.yml`.
+- `apiKey` is written inline on the provider. `$ENV` / `!command` references
+  work as omp resolves them; selecting "none" writes a `"dummy"` / `"ollama"`
+  placeholder so the provider still loads.
+- Saving rewrites the YAML with `Bun.YAML` (block style, two-space indent) and
+  drops comments, because the whole file is re-serialized.
 
 ### Built-in id collision
 
-Naming a custom provider after one of pi's built-in provider ids (e.g.
+Naming a custom provider after one of omp's built-in provider ids (e.g.
 `deepseek`, `openai`) does **not** replace the built-in — pi merges the two:
 the built-in model catalog stays visible even if you delete those models here,
-and `auth.json` is keyed by id, so `/login` and `/logout` for the built-in
+and the built-in's credential is keyed by id, so `/login` and `/logout` for it
 also read/wipe your key. When you add or rename a provider to a colliding id
 the extension offers a one-click rename to `<id>-custom` (keeping the
 collision stays possible for deliberate built-in extension), and delete-model
@@ -150,13 +151,9 @@ confirms flag the merge behavior. Provider lists mark colliding ids with a
 `/hide-models` (pi-hide-providers) to hide built-in catalog entries you don't
 want.
 
-OMP: providers and keys stay in `models.yml` / `models.yaml` (existing files
-keep their format; a fresh config is created as `models.yml`). Saving YAML
-rewrites formatting and drops comments.
-
 ## Development
 
-Plain TypeScript loaded directly by pi — no build step. Probing lives in the
+Plain TypeScript loaded directly by omp — no build step. Probing lives in the
 separate [model-probe](https://github.com/real-wudaoshi/model-probe) package.
 
 ```bash
@@ -164,9 +161,10 @@ npm run check   # syntax-check every source file with node --check
 ```
 
 Layout: `index.ts` (command entry) · `src/flows/` (add / edit / delete /
-shared) · `src/ui/` (pickers, prompts) · `src/config.ts` (models.json +
-auth.json I/O, migration) · `src/model-entry.ts` (model/provider config
-builders) · `src/api-key.ts`, `src/url.ts`, `src/presets.ts` (helpers).
+shared) · `src/ui/` (pickers, prompts; `keys.ts` decodes raw key bytes for the
+rows-object views) · `src/config.ts` (models.yml I/O) · `src/model-entry.ts`
+(model/provider config builders) · `src/api-key.ts`, `src/url.ts`,
+`src/presets.ts` (helpers).
 
 ## License
 

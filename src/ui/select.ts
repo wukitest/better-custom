@@ -1,20 +1,20 @@
-import { Key, matchesKey, truncateToWidth } from "@mariozechner/pi-tui";
+import { truncate } from "@oh-my-pi/pi-tui/text/width";
 import type { CommandContext, ProbeItem, SelectItem } from "../types.ts";
+import { keyName, printableText } from "./keys.ts";
 
-function normalizeSelectItems(items: Array<string | SelectItem>): SelectItem[] {
-	return items.map((item) => (typeof item === "string" ? { value: item, label: item } : item));
-}
-
+// Every view below is a rows object (`{ render(width) }`): omp hands it the
+// terminal width, raw keys through `handleInput`, and repaints after each key
+// through the `requestRender` it was given.
 export async function selectOne(
 	ctx: CommandContext,
 	title: string,
 	items: Array<string | SelectItem>,
 	options?: { initialIndex?: number },
 ): Promise<string | null> {
-	const normalizedItems = normalizeSelectItems(items);
+	const normalizedItems: SelectItem[] = items.map((item) => (typeof item === "string" ? { value: item, label: item } : item));
 	if (normalizedItems.length === 0) return null;
 
-	return await ctx.ui.custom<string | null>((tui, theme, _kb, done) => {
+	return await ctx.ui.custom<string | null>((ui, theme, _kb, done) => {
 		let cursor = Math.max(0, Math.min(options?.initialIndex ?? 0, normalizedItems.length - 1));
 		let query = "";
 		let cachedLines: string[] | undefined;
@@ -34,7 +34,7 @@ export async function selectOne(
 			if (visibleItems.length === 0) cursor = 0;
 			else if (cursor >= visibleItems.length) cursor = visibleItems.length - 1;
 			cachedLines = undefined;
-			tui.requestRender();
+			ui.requestRender();
 		}
 
 		return {
@@ -44,7 +44,7 @@ export async function selectOne(
 				const visibleItems = getVisibleItems();
 				const safeWidth = Math.max(10, width);
 				const lines: string[] = [];
-				const add = (line = "") => lines.push(truncateToWidth(line, safeWidth));
+				const add = (line = "") => lines.push(truncate(line, safeWidth, ""));
 				const border = theme.fg("accent", "─".repeat(safeWidth));
 
 				add(border);
@@ -85,41 +85,40 @@ export async function selectOne(
 				cachedLines = lines;
 				return lines;
 			},
-			invalidate() {
-				cachedLines = undefined;
-			},
 			handleInput(data: string) {
+				const key = keyName(data);
 				const visibleItems = getVisibleItems();
-				if (matchesKey(data, Key.up)) {
+				if (key === "up") {
 					if (visibleItems.length === 0) return;
 					cursor = cursor === 0 ? visibleItems.length - 1 : cursor - 1;
 					refresh();
 					return;
 				}
-				if (matchesKey(data, Key.down)) {
+				if (key === "down") {
 					if (visibleItems.length === 0) return;
 					cursor = cursor === visibleItems.length - 1 ? 0 : cursor + 1;
 					refresh();
 					return;
 				}
-				if (matchesKey(data, Key.enter)) {
+				if (key === "enter") {
 					const item = visibleItems[cursor];
 					done(item?.value ?? null);
 					return;
 				}
-				if (matchesKey(data, Key.escape)) {
+				if (key === "escape" || key === "ctrl+c") {
 					done(null);
 					return;
 				}
-				if (data === "\u007f" || data === "\b") {
+				if (key === "backspace") {
 					if (query.length > 0) {
 						query = query.slice(0, -1);
 						refresh();
 					}
 					return;
 				}
-				if (data >= " " && data !== "\u001b" && data !== "\r" && data !== "\n") {
-					query += data;
+				const text = printableText(data);
+				if (text) {
+					query += text;
 					cursor = 0;
 					refresh();
 				}
@@ -149,7 +148,7 @@ export async function pickTriState(
 	legend = "[ ] remove/skip • [-] keep without update • [x] keep/add with latest metadata",
 ): Promise<Map<string, TriState> | null> {
 	if (items.length === 0) return new Map();
-	return await ctx.ui.custom<Map<string, TriState> | null>((tui, theme, _kb, done) => {
+	return await ctx.ui.custom<Map<string, TriState> | null>((ui, theme, _kb, done) => {
 		let cursor = 0;
 		let query = "";
 		const state = new Map<string, TriState>(items.map((item) => [item.value, item.initial]));
@@ -170,7 +169,7 @@ export async function pickTriState(
 			if (visibleItems.length === 0) cursor = 0;
 			else if (cursor >= visibleItems.length) cursor = visibleItems.length - 1;
 			cachedLines = undefined;
-			tui.requestRender();
+			ui.requestRender();
 		}
 
 		function box(s: TriState): string {
@@ -186,7 +185,7 @@ export async function pickTriState(
 				const visibleItems = getVisibleItems();
 				const safeWidth = Math.max(10, width);
 				const lines: string[] = [];
-				const add = (line = "") => lines.push(truncateToWidth(line, safeWidth));
+				const add = (line = "") => lines.push(truncate(line, safeWidth, ""));
 				const border = theme.fg("accent", "─".repeat(safeWidth));
 
 				add(border);
@@ -224,24 +223,22 @@ export async function pickTriState(
 				cachedLines = lines;
 				return lines;
 			},
-			invalidate() {
-				cachedLines = undefined;
-			},
 			handleInput(data: string) {
+				const key = keyName(data);
 				const visibleItems = getVisibleItems();
-				if (matchesKey(data, Key.up)) {
+				if (key === "up") {
 					if (visibleItems.length === 0) return;
 					cursor = cursor === 0 ? visibleItems.length - 1 : cursor - 1;
 					refresh();
 					return;
 				}
-				if (matchesKey(data, Key.down)) {
+				if (key === "down") {
 					if (visibleItems.length === 0) return;
 					cursor = cursor === visibleItems.length - 1 ? 0 : cursor + 1;
 					refresh();
 					return;
 				}
-				if (data === " ") {
+				if (key === "space") {
 					const item = visibleItems[cursor];
 					if (!item) return;
 					const current = state.get(item.value) ?? item.initial;
@@ -250,23 +247,24 @@ export async function pickTriState(
 					refresh();
 					return;
 				}
-				if (matchesKey(data, Key.enter)) {
+				if (key === "enter") {
 					done(new Map(state));
 					return;
 				}
-				if (matchesKey(data, Key.escape)) {
+				if (key === "escape" || key === "ctrl+c") {
 					done(null);
 					return;
 				}
-				if (data === "007f" || data === "\b") {
+				if (key === "backspace") {
 					if (query.length > 0) {
 						query = query.slice(0, -1);
 						refresh();
 					}
 					return;
 				}
-				if (data >= " " && data !== "001b" && data !== "\r" && data !== "\n") {
-					query += data;
+				const text = printableText(data);
+				if (text) {
+					query += text;
 					cursor = 0;
 					refresh();
 				}
@@ -280,7 +278,7 @@ export async function pickMany(
 	title: string,
 	items: ProbeItem[],
 ): Promise<string[] | null> {
-	return await ctx.ui.custom<string[] | null>((tui, theme, _kb, done) => {
+	return await ctx.ui.custom<string[] | null>((ui, theme, _kb, done) => {
 		let cursor = 0;
 		let query = "";
 		const selected = new Set<string>();
@@ -301,7 +299,7 @@ export async function pickMany(
 			if (visibleItems.length === 0) cursor = 0;
 			else if (cursor >= visibleItems.length) cursor = visibleItems.length - 1;
 			cachedLines = undefined;
-			tui.requestRender();
+			ui.requestRender();
 		}
 
 		return {
@@ -311,7 +309,7 @@ export async function pickMany(
 				const visibleItems = getVisibleItems();
 				const safeWidth = Math.max(10, width);
 				const lines: string[] = [];
-				const add = (line = "") => lines.push(truncateToWidth(line, safeWidth));
+				const add = (line = "") => lines.push(truncate(line, safeWidth, ""));
 				const border = theme.fg("accent", "─".repeat(safeWidth));
 
 				add(border);
@@ -353,24 +351,22 @@ export async function pickMany(
 				cachedLines = lines;
 				return lines;
 			},
-			invalidate() {
-				cachedLines = undefined;
-			},
 			handleInput(data: string) {
+				const key = keyName(data);
 				const visibleItems = getVisibleItems();
-				if (matchesKey(data, Key.up)) {
+				if (key === "up") {
 					if (visibleItems.length === 0) return;
 					cursor = cursor === 0 ? visibleItems.length - 1 : cursor - 1;
 					refresh();
 					return;
 				}
-				if (matchesKey(data, Key.down)) {
+				if (key === "down") {
 					if (visibleItems.length === 0) return;
 					cursor = cursor === visibleItems.length - 1 ? 0 : cursor + 1;
 					refresh();
 					return;
 				}
-				if (data === " ") {
+				if (key === "space") {
 					const value = visibleItems[cursor]?.value;
 					if (!value) return;
 					if (selected.has(value)) selected.delete(value);
@@ -378,23 +374,24 @@ export async function pickMany(
 					refresh();
 					return;
 				}
-				if (matchesKey(data, Key.enter)) {
+				if (key === "enter") {
 					if (selected.size > 0) done(Array.from(selected));
 					return;
 				}
-				if (matchesKey(data, Key.escape)) {
+				if (key === "escape" || key === "ctrl+c") {
 					done(null);
 					return;
 				}
-				if (data === "\u007f" || data === "\b") {
+				if (key === "backspace") {
 					if (query.length > 0) {
 						query = query.slice(0, -1);
 						refresh();
 					}
 					return;
 				}
-				if (data >= " " && data !== "\u001b" && data !== "\r" && data !== "\n") {
-					query += data;
+				const text = printableText(data);
+				if (text) {
+					query += text;
 					cursor = 0;
 					refresh();
 				}

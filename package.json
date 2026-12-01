@@ -1,6 +1,6 @@
 {
   "name": "better-custom-provider",
-  "version": "1.6.0",
+  "version": "2.0.0-omp.1",
   "description": "Pi and Oh My Pi extension for managing custom providers through an interactive wizard.",
   "type": "module",
   "keywords": [
@@ -54,23 +54,27 @@
     ]
   },
   "dependencies": {
-    "model-probe": "^0.7.0",
-    "yaml": "^2.9.0"
+    "model-probe": "^0.8.2"
   },
   "peerDependencies": {
-    "@mariozechner/pi-coding-agent": "*",
-    "@mariozechner/pi-tui": "*"
+    "@oh-my-pi/pi-coding-agent": "*",
+    "@oh-my-pi/pi-tui": "*"
   },
   "peerDependenciesMeta": {
-    "@mariozechner/pi-coding-agent": {
+    "@oh-my-pi/pi-coding-agent": {
       "optional": true
     },
-    "@mariozechner/pi-tui": {
+    "@oh-my-pi/pi-tui": {
       "optional": true
     }
   },
   "scripts": {
     "build": "echo 'No build step required'",
-    "check": "node --check index.ts && node --check src/types.ts && node --check src/config.ts && node --check src/url.ts && node --check src/api-key.ts && node --check src/model-entry.ts && node --check src/ui/select.ts && node --check src/ui/prompts.ts && node --check src/flows/shared.ts && node --check src/flows/add.ts && node --check src/flows/edit.ts && node --check src/flows/delete.ts"
+    "check": "node --check index.ts && node --check src/types.ts && node --check src/config.ts && node --check src/url.ts && node --check src/api-key.ts && node --check src/model-entry.ts && node --check src/ui/keys.ts && node --check src/ui/select.ts && node --check src/ui/prompts.ts && node --check src/flows/shared.ts && node --check src/flows/add.ts && node --check src/flows/edit.ts && node --check src/flows/delete.ts"
+  },
+  "omp": {
+    "extensions": [
+      "./index.ts"
+    ]
   }
 }
